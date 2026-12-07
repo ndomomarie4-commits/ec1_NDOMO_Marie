@@ -1,0 +1,163 @@
+#include "devis.hpp"
+#include "montants.hpp"
+
+#include <algorithm>
+#include <cerrno>
+#include <cstdint>
+#include <cstdlib>
+#include <istream>
+#include <iterator>
+#include <limits>
+#include <string>
+#include <vector>
+
+namespace {
+// uniteAutorisee(...)
+// decouper(...), lireEntier(...), lignePasContenu(...)
+} // namespace
+
+// validerLigne, sousTotal, calculerDevis, ligneLaPlusChere, trierParMontantDecroissant
+// lireDevis
+
+namespace {
+
+// Decoupe sur ';' en gardant les champs vides : "a;;b" -> {"a","","b"}
+std::vector<std::string> decouper(const std::string& s)
+{
+    std::vector<std::string> champs;
+    std::string::size_type debut = 0;
+    while (true) {
+        std::string::size_type pos = s.find(';', debut);
+        if (pos == std::string::npos) {
+            champs.push_back(s.substr(debut));
+            break;
+        }
+        champs.push_back(s.substr(debut, pos - debut));
+        debut = pos + 1;
+    }
+    return champs;
+}
+
+// Entier strict : signe optionnel, puis uniquement des chiffres, sans debordement
+bool lireEntier(const std::string& t, std::int64_t& v)
+{
+    std::size_t i = 0;
+    if (!t.empty() && (t[0] == '-' || t[0] == '+'))
+        i = 1;
+    if (i >= t.size())
+        return false;
+    for (std::size_t k = i; k < t.size(); ++k)
+        if (t[k] < '0' || t[k] > '9')
+            return false;
+
+    errno = 0;
+    long long x = std::strtoll(t.c_str(), nullptr, 10);
+    if (errno == ERANGE)
+        return false;
+    v = x;
+    return true;
+}
+
+bool lignePasContenu(const std::string& l)
+{
+    for (char c : l)
+        if (c != ' ' && c != '\t')
+            return c == '#';
+    return true;   // vide ou blanche
+}
+
+} // namespace
+
+bool lireDevis(std::istream& in, Devis& d, std::vector<std::string>& erreurs)
+{
+    bool clientDefini = false;
+    std::string ligne;
+    int n = 0;
+
+    auto err = [&](const std::string& motif) {
+        erreurs.push_back("ligne " + std::to_string(n) + " : " + motif);
+    };
+
+    while (std::getline(in, ligne)) {
+        ++n;
+        if (!ligne.empty() && ligne.back() == '\r')
+            ligne.pop_back();
+
+        if (lignePasContenu(ligne))
+            continue;                       // comptee dans n, mais ignoree
+
+        std::vector<std::string> c = decouper(ligne);
+        const std::string& mot = c[0];
+
+        // "reste de la ligne" apres le premier ';' (peut contenir d'autres ';')
+        std::string::size_type p = ligne.find(';');
+        std::string reste = (p == std::string::npos) ? "" : ligne.substr(p + 1);
+
+        if (mot == "CLIENT") {
+            if (reste.empty())      { err("nom de client vide"); continue; }
+            if (clientDefini)       { err("client deja defini"); continue; }
+            d.client = reste;
+            clientDefini = true;
+        }
+        else if (mot == "SECTION") {
+            if (reste.empty())      { err("titre de section vide"); continue; }
+            Section s;
+            s.titre = reste;
+            d.sections.push_back(s);
+        }
+        else if (mot == "FOURNITURE" || mot == "MAINOEUVRE") {
+            if (c.size() != 5)      { err("nombre de champs incorrect (attendu 5)"); continue; }
+            if (d.sections.empty()) { err("ligne hors section"); continue; }
+
+            Ligne l;
+            l.designation = c[1];
+            std::int64_t a = 0, b = 0, prix = 0;
+            bool ok = true;
+
+            if (mot == "FOURNITURE") {
+                // FOURNITURE;designation;unite;quantite;prix
+                std::int64_t q = 0;
+                if (!lireEntier(c[3], q))        { err("entier invalide : '" + c[3] + "'"); ok = false; }
+                else if (!lireEntier(c[4], prix)) { err("entier invalide : '" + c[4] + "'"); ok = false; }
+                if (!ok) continue;
+                l.type = TypeLigne::Fourniture;
+                l.unite = c[2];
+                l.quantite = q;
+                l.personnes = 1;
+            } else {
+                // MAINOEUVRE;designation;jours;personnes;prix_jour
+                if (!lireEntier(c[2], a))         { err("entier invalide : '" + c[2] + "'"); ok = false; }
+                else if (!lireEntier(c[3], b))    { err("entier invalide : '" + c[3] + "'"); ok = false; }
+                else if (!lireEntier(c[4], prix)) { err("entier invalide : '" + c[4] + "'"); ok = false; }
+                if (!ok) continue;
+                l.type = TypeLigne::MainOeuvre;
+                l.unite = "j";
+                l.quantite = a;
+                l.personnes = b;
+            }
+            l.prixUnitaire = prix;
+
+            std::string motif;
+            if (!validerLigne(l, motif)) { err(motif); continue; }
+
+            d.sections.back().lignes.push_back(l);
+        }
+        else if (mot == "REMISE") {
+            if (c.size() != 2)      { err("nombre de champs incorrect (attendu 2)"); continue; }
+            std::int64_t r = 0;
+            if (!lireEntier(c[1], r)) { err("entier invalide : '" + c[1] + "'"); continue; }
+            if (r < 0 || r > 10000)   { err("remise invalide"); continue; }
+            d.remise = r;
+        }
+        else if (mot == "TVA") {
+            if (reste == "OUI")      d.tva = true;
+            else if (reste == "NON") d.tva = false;
+            else                     err("valeur TVA invalide (OUI ou NON)");
+        }
+        else {
+            err("mot-cle inconnu : " + mot);
+        }
+    }
+
+    return erreurs.empty();
+}
