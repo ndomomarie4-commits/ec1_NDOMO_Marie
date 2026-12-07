@@ -1,32 +1,141 @@
-// lettres.cpp -- EXERCICE 3 : A COMPLETER (lire lettres.hpp, qui contient les specifications)
 #include "lettres.hpp"
+#include <cstdint>
+#include <string>
 
 namespace {
 
-// Tables fournies (inutile de les retaper).
-const char* const UNITES[20] = {"zero", "un", "deux", "trois", "quatre", "cinq", "six", "sept",
-                                "huit", "neuf", "dix", "onze", "douze", "treize", "quatorze",
-                                "quinze", "seize", "dix-sept", "dix-huit", "dix-neuf"};
-const char* const DIZAINES[7] = {"", "", "vingt", "trente", "quarante", "cinquante", "soixante"};
+const char* const UNITES[20] = {
+    "zero", "un", "deux", "trois", "quatre",
+    "cinq", "six", "sept", "huit", "neuf",
+    "dix", "onze", "douze", "treize", "quatorze",
+    "quinze", "seize", "dix-sept", "dix-huit", "dix-neuf"
+};
 
-// Suggestion de decoupage (a vous de decider) :
-//   std::string sousCent(int n, bool final);    // 1..99
-//   std::string sousMille(int n, bool final);   // 1..999
-// 'final' vaut true si le groupe est le DERNIER mot du nombre : « quatre-vingts » et « deux cents »
-// prennent un 's' seulement a la fin, et jamais devant « mille ».
+const char* const DIZAINES[10] = {
+    "", "", "vingt", "trente", "quarante",
+    "cinquante", "soixante", "", "", ""
+};
 
-}  // namespace
+// 1..99
+// accord = true : le nombre est en fin de mot, donc "quatre-vingts"
+std::string sousCent(int n, bool accord)
+{
+    if (n < 20)
+        return UNITES[n];
+
+    int d = n / 10;
+    int u = n % 10;
+
+    // 20 a 69
+    if (d >= 2 && d <= 6) {
+        std::string s = DIZAINES[d];
+
+        if (u == 1)
+            s += " et un";
+        else if (u > 1)
+            s += "-" + std::string(UNITES[u]);
+
+        return s;
+    }
+
+    // 70 a 79
+    if (d == 7) {
+        std::string s = "soixante";
+
+        if (u == 1)
+            s += " et onze";
+        else if (u == 0)
+            s += "-dix";
+        else
+            s += "-" + std::string(UNITES[10 + u]);
+
+        return s;
+    }
+
+    // 80 a 89
+    if (d == 8) {
+        std::string s = "quatre-vingt";
+
+        if (u == 0) {
+            if (accord)
+                s += "s";
+        } else {
+            s += "-" + std::string(UNITES[u]);
+        }
+
+        return s;
+    }
+
+    // 90 a 99
+    if (d == 9)
+        return "quatre-vingt-" + std::string(UNITES[10 + u]);
+
+    return "";
+}
+
+// 1..999
+std::string sousMille(int n, bool accord)
+{
+    int c = n / 100;
+    int r = n % 100;
+
+    // Aucun chiffre des centaines
+    if (c == 0)
+        return sousCent(r, accord);
+
+    // 100 a 199
+    if (c == 1) {
+        if (r == 0)
+            return "cent";
+
+        return "cent " + sousCent(r, accord);
+    }
+
+    // 200 a 999
+    std::string resultat = UNITES[c] + std::string(" cent");
+
+    // "cents" seulement si rien ne suit et que le nombre est en fin de mot
+    if (r == 0 && accord)
+        resultat += "s";
+
+    if (r > 0)
+        resultat += " " + sousCent(r, accord);
+
+    return resultat;
+}
+
+} // namespace
 
 std::string enLettres(std::int64_t n)
 {
-    // TODO
-    (void)n; (void)UNITES; (void)DIZAINES;
-    return "";
+    if (n < 0) return "";
+    if (n == 0) return "zero";
+    if (n >= 1000000) return "";   // hors du domaine gere
+
+    std::int64_t milliers = n / 1000;
+    std::int64_t reste    = n % 1000;
+
+    std::string s;
+
+    if (milliers == 1) {
+        s = "mille";
+    } else if (milliers > 1) {
+        // devant "mille" : pas de s (deux cent mille, quatre-vingt mille)
+        s = sousMille(static_cast<int>(milliers), false) + " mille";
+    }
+
+    if (reste > 0) {
+        if (!s.empty())
+            s += " ";
+        // en fin de nombre : accord (deux cents, quatre-vingts)
+        s += sousMille(static_cast<int>(reste), true);
+    }
+
+    return s;
 }
 
 std::string montantEnLettres(Montant n)
 {
-    // TODO : enLettres(n) + " franc CFA" ou " francs CFA" (voir lettres.hpp).
-    (void)n;
-    return "";
+    if (n < 0) return "";
+    return enLettres(n) + ((n == 0 || n == 1) ? " franc CFA" : " francs CFA");
 }
