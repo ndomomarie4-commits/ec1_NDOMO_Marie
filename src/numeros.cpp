@@ -67,11 +67,11 @@ bool analyserNumero(const std::string& texte, std::string& type, int& annee, int
     int a = std::stoi(l[1]);
     if (a < 2000 || a > 2999) { erreur = "annee invalide"; return false; }
 
-    if (!tousChiffres(m[2]) || l[2].size() < 4 || l[2].size() > 9) {
+    if (!tousChiffres(l[2]) || l[2].size() < 4 || l[2].size() > 9) {
         erreur = "sequence invalide";
         return false;
     }
-    int s = std::stoi(m[2]);   // au plus 9 chiffres : tient dans un int
+    int s = std::stoi(l[2]);   // au plus 9 chiffres : tient dans un int
     if (s < 1) { erreur = "sequence invalide"; return false; }
 
     // Tout est valid.
