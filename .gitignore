@@ -2,3 +2,4 @@ bin/
 devis
 *.o
 *.out.tmp
+*.bak
